@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="id" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Analisa Sentimen Pegadaian</title>
+  <script src="/_sdk/data_sdk.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+    body {
+      box-sizing: border-box;
+    }
+    
+    * {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    .sentiment-positive {
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    }
+
+    .sentiment-negative {
+      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+    }
+
+    .sentiment-neutral {
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    }
+
+    .fade-in {
+      animation: fadeIn 0.5s ease-in;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .pulse-animation {
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.7; }
+    }
+
+    textarea:focus {
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.1);
+    }
+
+    .stat-card {
+      transition: transform 0.2s ease;
+    }
+
+    .stat-card:hover {
+      transform: translateY(-2px);
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+ </head>
+ <body class="h-full">
+  <div id="app" class="w-full h-full overflow-auto"></div>
+  <script>
+    const defaultConfig = {
+      background_color: "#0f172a",
+      surface_color: "#1e293b",
+      text_color: "#f1f5f9",
+      primary_action_color: "#8b5cf6",
+      secondary_action_color: "#64748b",
+      app_title: "Analisa Sentimen Pegadaian",
+      app_subtitle: "Analisis otomatis review pengguna aplikasi Pegadaian",
+      form_label: "Masukkan Review Pengguna",
+      submit_button_text: "Analisa Sentimen",
+      results_title: "Hasil Analisa Terbaru",
+      font_family: "Plus Jakarta Sans",
+      font_size: 16
+    };
+
+    let allReviews = [];
+
+    const dataHandler = {
+      onDataChanged(data) {
+        allReviews = data;
+        renderResults();
+        updateStats();
+      }
+    };
+
+    async function initApp() {
+      const result = await window.dataSdk.init(dataHandler);
+      if (!result.isOk) {
+        console.error("Failed to initialize Data SDK");
+      }
+      
+      if (window.elementSdk) {
+        window.elementSdk.init({
+          defaultConfig,
+          onConfigChange,
+          mapToCapabilities,
+          mapToEditPanelValues
+        });
+      }
+      
+      render();
+    }
+
+    function render() {
+      const config = window.elementSdk?.config || defaultConfig;
+      const app = document.getElementById('app');
+      
+      app.innerHTML = `
+        <div class="w-full min-h-full" style="background: ${config.background_color || defaultConfig.background_color}; padding: 48px 24px;">
+          <div style="max-width: 1200px; margin: 0 auto;">
+            <!-- Header -->
+            <div style="text-align: center; margin-bottom: 48px;">
+              <h1 id="app-title" style="font-size: ${(config.font_size || defaultConfig.font_size) * 2.5}px; font-weight: 700; color: ${config.text_color || defaultConfig.text_color}; margin-bottom: 12px; font-family: ${config.font_family || defaultConfig.font_family}, sans-serif;">
+                ${config.app_title || defaultConfig.app_title}
+              </h1>
+              <p id="app-subtitle" style="font-size: ${(config.font_size || defaultConfig.font_size) * 1.125}px; color: ${config.text_color || defaultConfig.text_color}; opacity: 0.7; font-family: ${config.font_family || defaultConfig.font_family}, sans-serif;">
+                ${config.app_subtitle || defaultConfig.app_subtitle}
+              </p>
+            </div>
+
+            <!-- Stats Cards -->
+            <div id="stats-container" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 32px;">
+              <!-- Stats will be inserted here -->
+            </div>
+
+            <!-- Input Form -->
+            <div style="background: ${config.surface_color || defaultConfig.surface_color}; border-radius: 16px; padding: 32px; margin-bottom: 32px; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);">
+              <label id="form-label" style="display: block; font-size: ${(config.font_size || defaultConfig.font_size) * 1.125}px; font-weight: 600; color: ${config.text_color || defaultConfig.text_color}; margin-bottom: 12px; font-family: ${config.font_family || defaultConfig.font_family}, sans-serif;">
+                ${config.form_label || defaultConfig.form_label}
+              </label>
+              <form id="review-form">
+                <textarea 
+                  id="review-input"
+                  rows="4"
+                  placeholder="Contoh: Aplikasi sangat membantu untuk cek saldo dan cicilan. Interface mudah dipahami."
+                  style="width: 100%; padding: 16px; border-radius: 12px; border: 2px solid transparent; background: ${config.background_color || defaultConfig.background_color}; color: ${config.text_color || defaultConfig.text_color}; font-size: ${config.font_size || defaultConfig.font_size}px; resize: vertical; transition: all 0.3s; font-family: ${config.font_family || defaultConfig.font_family}, sans-serif;"
+                ></textarea>
+                <button 
+                  id="submit-button"
+                  type="submit"
+                  style="margin-top: 16px; padding: 14px 32px; background: ${config.primary_action_color || defaultConfig.primary_action_color}; color: white; border: none; border-radius: 12px; font-size: ${config.font_size || defaultConfig.font_size}px; font-weight: 600; cursor: pointer; transition: all 0.3s; font-family: ${config.font_family || defaultConfig.font_family}, sans-serif; width: 100%;"
+                  onmouseover="this.style.opacity='0.9'; this.style.transform='translateY(-2px)'"
+                  onmouseout="this.style.opacity='1'; this.style.transform='translateY(0)'"
+                >
+                  ${config.submit_button_text || defaultConfig.submit_button_text}
+                </button>
+              </form>
+            </div>
+
+            <!-- Results Section -->
+            <div style="background: ${config.surface_color || defaultConfig.surface_color}; border-radius: 16px; padding: 32px; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);">
+              <h2 id="results-title" style="font-size: ${(config.font_size || defaultConfig.font_size) * 1.5}px; font-weight: 700; color: ${config.text_color || defaultConfig.text_color}; margin-bottom: 24px; font-family: ${config.font_family || defaultConfig.font_family}, sans-serif;">
+                ${config.results_title || defaultConfig.results_title}
+              </h2>
+              <div id="results-container">
+                <p style="text-align: center; color: ${config.text_color || defaultConfig.text_color}; opacity: 0.5; font-size: ${config.font_size || defaultConfig.font_size}px; font-family: ${config.font_family || defaultConfig.font_family}, sans-serif;">
+                  Belum ada hasil analisa. Masukkan review untuk memulai.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('review-form').addEventListener('submit', handleSubmit);
+      renderResults();
+      updateStats();
+    }
+
+    async function onConfigChange(config) {
+      const appTitle = document.getElementById('app-title');
+      const appSubtitle = document.getElementById('app-subtitle');
+      const formLabel = document.getElementById('form-label');
+      const submitButton = document.getElementById('submit-button');
+      const resultsTitle = document.getElementById('results-title');
+      const reviewInput = document.getElementById('review-input');
+
+      const backgroundColor = config.background_color || defaultConfig.background_color;
+      const surfaceColor = config.surface_color || defaultConfig.surface_color;
+      const textColor = config.text_color || defaultConfig.text_color;
+      const primaryColor = config.primary_action_color || defaultConfig.primary_action_color;
+      const fontFamily = config.font_family || defaultConfig.font_family;
+      const fontSize = config.font_size || defaultConfig.font_size;
+
+      document.querySelector('#app > div').style.background = backgroundColor;
+      document.querySelectorAll('#app > div > div > div').forEach(el => {
+        if (el.style.background && el.style.background !== backgroundColor) {
+          el.style.background = surfaceColor;
+        }
+      });
+
+      if (appTitle) {
+        appTitle.textContent = config.app_title || defaultConfig.app_title;
+        appTitle.style.color = textColor;
+        appTitle.style.fontSize = `${fontSize * 2.5}px`;
+        appTitle.style.fontFamily = `${fontFamily}, sans-serif`;
+      }
+
+      if (appSubtitle) {
+        appSubtitle.textContent = config.app_subtitle || defaultConfig.app_subtitle;
+        appSubtitle.style.color = textColor;
+        appSubtitle.style.fontSize = `${fontSize * 1.125}px`;
+        appSubtitle.style.fontFamily = `${fontFamily}, sans-serif`;
+      }
+
+      if (formLabel) {
+        formLabel.textContent = config.form_label || defaultConfig.form_label;
+        formLabel.style.color = textColor;
+        formLabel.style.fontSize = `${fontSize * 1.125}px`;
+        formLabel.style.fontFamily = `${fontFamily}, sans-serif`;
+      }
+
+      if (submitButton) {
+        submitButton.textContent = config.submit_button_text || defaultConfig.submit_button_text;
+        submitButton.style.background = primaryColor;
+        submitButton.style.fontSize = `${fontSize}px`;
+        submitButton.style.fontFamily = `${fontFamily}, sans-serif`;
+      }
+
+      if (resultsTitle) {
+        resultsTitle.textContent = config.results_title || defaultConfig.results_title;
+        resultsTitle.style.color = textColor;
+        resultsTitle.style.fontSize = `${fontSize * 1.5}px`;
+        resultsTitle.style.fontFamily = `${fontFamily}, sans-serif`;
+      }
+
+      if (reviewInput) {
+        reviewInput.style.background = backgroundColor;
+        reviewInput.style.color = textColor;
+        reviewInput.style.fontSize = `${fontSize}px`;
+        reviewInput.style.fontFamily = `${fontFamily}, sans-serif`;
+      }
+
+      renderResults();
+      updateStats();
+    }
+
+    function mapToCapabilities(config) {
+      return {
+        recolorables: [
+          {
+            get: () => config.background_color || defaultConfig.background_color,
+            set: (value) => {
+              config.background_color = value;
+              if (window.elementSdk) window.elementSdk.setConfig({ background_color: value });
+            }
+          },
+          {
+            get: () => config.surface_color || defaultConfig.surface_color,
+            set: (value) => {
+              config.surface_color = value;
+              if (window.elementSdk) window.elementSdk.setConfig({ surface_color: value });
+            }
+          },
+          {
+            get: () => config.text_color || defaultConfig.text_color,
+            set: (value) => {
+              config.text_color = value;
+              if (window.elementSdk) window.elementSdk.setConfig({ text_color: value });
+            }
+          },
+          {
+            get: () => config.primary_action_color || defaultConfig.primary_action_color,
+            set: (value) => {
+              config.primary_action_color = value;
+              if (window.elementSdk) window.elementSdk.setConfig({ primary_action_color: value });
+            }
+          },
+          {
+            get: () => config.secondary_action_color || defaultConfig.secondary_action_color,
+            set: (value) => {
+              config.secondary_action_color = value;
+              if (window.elementSdk) window.elementSdk.setConfig({ secondary_action_color: value });
+            }
+          }
+        ],
+        borderables: [],
+        fontEditable: {
+          get: () => config.font_family || defaultConfig.font_family,
+          set: (value) => {
+            config.font_family = value;
+            if (window.elementSdk) window.elementSdk.setConfig({ font_family: value });
+          }
+        },
+        fontSizeable: {
+          get: () => config.font_size || defaultConfig.font_size,
+          set: (value) => {
+            config.font_size = value;
+            if (window.elementSdk) window.elementSdk.setConfig({ font_size: value });
+          }
+        }
+      };
+    }
+
+    function mapToEditPanelValues(config) {
+      return new Map([
+        ["app_title", config.app_title || defaultConfig.app_title],
+        ["app_subtitle", config.app_subtitle || defaultConfig.app_subtitle],
+        ["form_label", config.form_label || defaultConfig.form_label],
+        ["submit_button_text", config.submit_button_text || defaultConfig.submit_button_text],
+        ["results_title", config.results_title || defaultConfig.results_title]
+      ]);
+    }
+
+    function analyzeSentiment(text) {
+      const positiveWords = ['baik', 'bagus', 'mudah', 'membantu', 'cepat', 'praktis', 'mantap', 'recommended', 'terbaik', 'sempurna', 'puas', 'lancar', 'aman', 'nyaman', 'efisien', 'responsif', 'keren', 'excellent', 'good'];
+      const negativeWords = ['buruk', 'jelek', 'sulit', 'lambat', 'error', 'rusak', 'kecewa', 'mengecewakan', 'payah', 'ribet', 'lemot', 'hancur', 'bad', 'worst', 'gagal', 'masalah', 'trouble', 'susah', 'tidak bisa'];
+      
+      const lowerText = text.toLowerCase();
+      let positiveCount = 0;
+      let negativeCount = 0;
+
+      positiveWords.forEach(word => {
+        if (lowerText.includes(word)) positiveCount++;
+      });
+
+      negativeWords.forEach(word => {
+        if (lowerText.includes(word)) negativeCount++;
+      });
+
+      const total = positiveCount + negativeCount;
+      
+      if (total === 0) {
+        return { sentiment: 'Netral', confidence: 50 };
+      }
+
+      const positiveRatio = positiveCount / total;
+      
+      if (positiveRatio > 0.6) {
+        return { sentiment: 'Positif', confidence: Math.min(95, 60 + positiveRatio * 40) };
+      } else if (positiveRatio < 0.4) {
+        return { sentiment: 'Negatif', confidence: Math.min(95, 60 + (1 - positiveRatio) * 40) };
+      } else {
+        return { sentiment: 'Netral', confidence: 50 + Math.random() * 20 };
+      }
+    }
+
+    async function handleSubmit(e) {
+      e.preventDefault();
+      
+      const reviewText = document.getElementById('review-input').value.trim();
+      const submitButton = document.getElementById('submit-button');
+      
+      if (!reviewText) {
+        return;
+      }
+
+      if (allReviews.length >= 999) {
+        const notification = document.createElement('div');
+        notification.style.cssText = `
+          position: fixed;
+          top: 20px;
+          right: 20px;
+          background: #ef4444;
+          color: white;
+          padding: 16px 24px;
+          border-radius: 12px;
+          box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+          z-index: 1000;
+          font-weight: 600;
+        `;
+        notification.textContent = 'Batas maksimum 999 review tercapai. Hapus beberapa review terlebih dahulu.';
+        document.body.appendChild(notification);
+        setTimeout(() => notification.remove(), 4000);
+        return;
+      }
+
+      submitButton.disabled = true;
+      submitButton.textContent = 'Menganalisa...';
+      submitButton.style.opacity = '0.7';
+
+      const { sentiment, confidence } = analyzeSentiment(reviewText);
+
+      const result = await window.dataSdk.create({
+        review_text: reviewText,
+        sentiment: sentiment,
+        confidence: Math.round(confidence),
+        timestamp: new Date().toISOString()
+      });
+
+      if (result.isOk) {
+        document.getElementById('review-input').value = '';
+      } else {
+        const notification = document.createElement('div');
+        notification.style.cssText = `
+          position: fixed;
+          top: 20px;
+          right: 20px;
+          background: #ef4444;
+          color: white;
+          padding: 16px 24px;
+          border-radius: 12px;
+          box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+          z-index: 1000;
+          font-weight: 600;
+        `;
+        notification.textContent = 'Gagal menyimpan hasil analisa. Silakan coba lagi.';
+        document.body.appendChild(notification);
+        setTimeout(() => notification.remove(), 3000);
+      }
+
+      const config = window.elementSdk?.config || defaultConfig;
+      submitButton.disabled = false;
+      submitButton.textContent = config.submit_button_text || defaultConfig.submit_button_text;
+      submitButton.style.opacity = '1';
+    }
+
+    function updateStats() {
+      const config = window.elementSdk?.config || defaultConfig;
+      const statsContainer = document.getElementById('stats-container');
+      
+      if (!statsContainer) return;
+
+      const positive = allReviews.filter(r => r.sentiment === 'Positif').length;
+      const negative = allReviews.filter(r => r.sentiment === 'Negatif').length;
+      const neutral = allReviews.filter(r => r.sentiment === 'Netral').length;
+      const total = allReviews.length;
+
+      const textColor = config.text_color || defaultConfig.text_color;
+      const surfaceColor = config.surface_color || defaultConfig.surface_color;
+      const fontSize = config.font_size || defaultConfig.font_size;
+      const fontFamily = config.font_family || defaultConfig.font_family;
+
+      statsContainer.innerHTML = `
+        <div class="stat-card" style="background: ${surfaceColor}; padding: 24px; border-radius: 12px; border-left: 4px solid #10b981;">
+          <div style="color: ${textColor}; opacity: 0.7; font-size: ${fontSize * 0.875}px; margin-bottom: 8px; font-family: ${fontFamily}, sans-serif;">Positif</div>
+          <div style="font-size: ${fontSize * 2}px; font-weight: 700; color: #10b981; font-family: ${fontFamily}, sans-serif;">${positive}</div>
+        </div>
+        <div class="stat-card" style="background: ${surfaceColor}; padding: 24px; border-radius: 12px; border-left: 4px solid #ef4444;">
+          <div style="color: ${textColor}; opacity: 0.7; font-size: ${fontSize * 0.875}px; margin-bottom: 8px; font-family: ${fontFamily}, sans-serif;">Negatif</div>
+          <div style="font-size: ${fontSize * 2}px; font-weight: 700; color: #ef4444; font-family: ${fontFamily}, sans-serif;">${negative}</div>
+        </div>
+        <div class="stat-card" style="background: ${surfaceColor}; padding: 24px; border-radius: 12px; border-left: 4px solid #f59e0b;">
+          <div style="color: ${textColor}; opacity: 0.7; font-size: ${fontSize * 0.875}px; margin-bottom: 8px; font-family: ${fontFamily}, sans-serif;">Netral</div>
+          <div style="font-size: ${fontSize * 2}px; font-weight: 700; color: #f59e0b; font-family: ${fontFamily}, sans-serif;">${neutral}</div>
+        </div>
+        <div class="stat-card" style="background: ${surfaceColor}; padding: 24px; border-radius: 12px; border-left: 4px solid #8b5cf6;">
+          <div style="color: ${textColor}; opacity: 0.7; font-size: ${fontSize * 0.875}px; margin-bottom: 8px; font-family: ${fontFamily}, sans-serif;">Total Review</div>
+          <div style="font-size: ${fontSize * 2}px; font-weight: 700; color: #8b5cf6; font-family: ${fontFamily}, sans-serif;">${total}</div>
+        </div>
+      `;
+    }
+
+    function renderResults() {
+      const config = window.elementSdk?.config || defaultConfig;
+      const resultsContainer = document.getElementById('results-container');
+      
+      if (!resultsContainer) return;
+
+      if (allReviews.length === 0) {
+        resultsContainer.innerHTML = `
+          <p style="text-align: center; color: ${config.text_color || defaultConfig.text_color}; opacity: 0.5; font-size: ${config.font_size || defaultConfig.font_size}px; font-family: ${config.font_family || defaultConfig.font_family}, sans-serif;">
+            Belum ada hasil analisa. Masukkan review untuk memulai.
+          </p>
+        `;
+        return;
+      }
+
+      const sortedReviews = [...allReviews].sort((a, b) => 
+        new Date(b.timestamp) - new Date(a.timestamp)
+      );
+
+      const existingItems = new Map(
+        [...resultsContainer.children].map(el => [el.dataset.reviewId, el])
+      );
+
+      sortedReviews.forEach(review => {
+        if (existingItems.has(review.__backendId)) {
+          updateReviewElement(existingItems.get(review.__backendId), review, config);
+          existingItems.delete(review.__backendId);
+        } else {
+          resultsContainer.appendChild(createReviewElement(review, config));
+        }
+      });
+
+      existingItems.forEach(el => el.remove());
+    }
+
+    function createReviewElement(review, config) {
+      const div = document.createElement('div');
+      div.dataset.reviewId = review.__backendId;
+      updateReviewElement(div, review, config);
+      return div;
+    }
+
+    function updateReviewElement(element, review, config) {
+      const sentimentClass = review.sentiment === 'Positif' ? 'sentiment-positive' : 
+                            review.sentiment === 'Negatif' ? 'sentiment-negative' : 
+                            'sentiment-neutral';
+      
+      const date = new Date(review.timestamp);
+      const formattedDate = date.toLocaleDateString('id-ID', { 
+        day: 'numeric', 
+        month: 'short', 
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+
+      const textColor = config.text_color || defaultConfig.text_color;
+      const secondaryColor = config.secondary_action_color || defaultConfig.secondary_action_color;
+      const fontSize = config.font_size || defaultConfig.font_size;
+      const fontFamily = config.font_family || defaultConfig.font_family;
+
+      element.className = 'fade-in';
+      element.style.cssText = `
+        padding: 20px;
+        border-radius: 12px;
+        margin-bottom: 16px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      `;
+
+      element.innerHTML = `
+        <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 12px;">
+          <div class="${sentimentClass}" style="padding: 8px 16px; border-radius: 8px; color: white; font-weight: 600; font-size: ${fontSize * 0.875}px; display: inline-flex; align-items: center; gap: 8px; font-family: ${fontFamily}, sans-serif;">
+            <span>${review.sentiment}</span>
+            <span style="opacity: 0.8; font-size: ${fontSize * 0.75}px;">${review.confidence}%</span>
+          </div>
+          <button 
+            class="delete-btn"
+            style="background: ${secondaryColor}; color: white; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: ${fontSize * 0.875}px; transition: all 0.3s; font-family: ${fontFamily}, sans-serif;"
+            onmouseover="this.style.opacity='0.8'"
+            onmouseout="this.style.opacity='1'"
+          >
+            Hapus
+          </button>
+        </div>
+        <p style="color: ${textColor}; line-height: 1.6; margin-bottom: 12px; font-size: ${fontSize}px; font-family: ${fontFamily}, sans-serif;">
+          ${review.review_text}
+        </p>
+        <div style="color: ${textColor}; opacity: 0.5; font-size: ${fontSize * 0.75}px; font-family: ${fontFamily}, sans-serif;">
+          ${formattedDate}
+        </div>
+      `;
+
+      element.querySelector('.delete-btn').onclick = () => deleteReview(review);
+    }
+
+    async function deleteReview(review) {
+      const result = await window.dataSdk.delete(review);
+      
+      if (!result.isOk) {
+        const notification = document.createElement('div');
+        notification.style.cssText = `
+          position: fixed;
+          top: 20px;
+          right: 20px;
+          background: #ef4444;
+          color: white;
+          padding: 16px 24px;
+          border-radius: 12px;
+          box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+          z-index: 1000;
+          font-weight: 600;
+        `;
+        notification.textContent = 'Gagal menghapus review. Silakan coba lagi.';
+        document.body.appendChild(notification);
+        setTimeout(() => notification.remove(), 3000);
+      }
+    }
+
+    initApp();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9badbaddd5b24022',t:'MTc2Nzg5NjY0Ny4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
